@@ -1,0 +1,11 @@
+{
+  "name": "@presidente/bots",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bots (fácil, médio, difícil) do Presidente",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@presidente/engine": "*"
+  }
+}

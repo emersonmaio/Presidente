@@ -1,0 +1,111 @@
+import {
+  Card,
+  KILL_RANK,
+  Move,
+  PublicView,
+  legalMovesFromHand,
+} from '@presidente/engine';
+
+export type BotLevel = 'easy' | 'medium' | 'hard';
+
+interface PlayOption {
+  move: Move;
+  rank: number;
+  count: number;
+}
+
+function toOptions(view: PublicView, moves: Move[]): { plays: PlayOption[]; canPass: boolean } {
+  const byId = new Map<string, Card>(view.myHand.map((c) => [c.id, c]));
+  const plays: PlayOption[] = [];
+  let canPass = false;
+  for (const m of moves) {
+    if (m.type === 'pass') {
+      canPass = true;
+      continue;
+    }
+    const first = byId.get(m.cardIds[0] as string) as Card;
+    plays.push({ move: m, rank: first.rank, count: m.cardIds.length });
+  }
+  return { plays, canPass };
+}
+
+/** Menor número de cartas entre os oponentes que ainda estão no jogo. */
+function smallestOpponentHand(view: PublicView): number {
+  let min = Infinity;
+  view.handCounts.forEach((n, seat) => {
+    if (seat !== view.mySeat && n > 0 && n < min) min = n;
+  });
+  return min;
+}
+
+/**
+ * Escolhe a jogada de um bot. Só usa informação pública + a própria mão (a mesma que um humano vê).
+ * Sempre devolve uma jogada legal.
+ */
+export function chooseMove(view: PublicView, level: BotLevel, rnd: () => number): Move {
+  const moves = legalMovesFromHand(view.myHand, view.pile, view.mustSingle);
+  const { plays, canPass } = toOptions(view, moves);
+
+  if (level === 'easy') return chooseEasy(plays, canPass, rnd);
+  return chooseSmart(view, plays, canPass, level, rnd);
+}
+
+function chooseEasy(plays: PlayOption[], canPass: boolean, rnd: () => number): Move {
+  if (canPass && (plays.length === 0 || rnd() < 0.25)) return { type: 'pass' };
+  const pick = plays[Math.floor(rnd() * plays.length)] as PlayOption;
+  return pick.move;
+}
+
+function chooseSmart(
+  view: PublicView,
+  plays: PlayOption[],
+  canPass: boolean,
+  level: BotLevel,
+  rnd: () => number,
+): Move {
+  const threat = smallestOpponentHand(view); // oponente perto de sair?
+  const handSize = view.myHand.length;
+  const opening = view.pile === null;
+
+  if (opening) {
+    // Abre com o menor valor possível, jogando o máximo de cartas iguais desse valor.
+    // K só abre se não houver outra opção (ele é guardado para matar jogadas).
+    const nonK = plays.filter((p) => p.rank !== KILL_RANK);
+    const pool = nonK.length > 0 ? nonK : plays;
+    const lowest = Math.min(...pool.map((p) => p.rank));
+    let atLowest = pool.filter((p) => p.rank === lowest);
+    if (level === 'hard' && threat <= 2 && atLowest.length > 0) {
+      // oponente quase saindo: abre com grupo grande para forçá-lo a ter o mesmo tamanho
+      const maxCount = Math.max(...pool.map((p) => p.count));
+      atLowest = pool.filter((p) => p.count === maxCount);
+      const lo = Math.min(...atLowest.map((p) => p.rank));
+      atLowest = atLowest.filter((p) => p.rank === lo);
+    }
+    const maxCount = Math.max(...atLowest.map((p) => p.count));
+    return (atLowest.find((p) => p.count === maxCount) as PlayOption).move;
+  }
+
+  // Respondendo.
+  const nonK = plays.filter((p) => p.rank !== KILL_RANK);
+  const kills = plays.filter((p) => p.rank === KILL_RANK);
+
+  if (nonK.length > 0) {
+    nonK.sort((a, b) => a.rank - b.rank);
+    const cheapest = nonK[0] as PlayOption;
+    // Evita gastar carta muito alta à toa quando ninguém está ameaçando sair.
+    const highCost = cheapest.rank >= 12 && handSize > 6 && threat > 3;
+    if (!(highCost && canPass)) return cheapest.move;
+  }
+
+  if (kills.length > 0) {
+    const killMove = (kills[0] as PlayOption).move;
+    const lastCards = handSize <= kills[0]!.count + 2;
+    const urgent = threat <= 2;
+    const worthIt = level === 'hard' ? view.pile!.count >= 2 || urgent || lastCards : urgent || lastCards;
+    if (worthIt || !canPass) return killMove;
+    if (rnd() < 0.1) return killMove;
+  }
+
+  if (canPass) return { type: 'pass' };
+  return (plays[0] as PlayOption).move;
+}

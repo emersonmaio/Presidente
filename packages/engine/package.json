@@ -1,0 +1,8 @@
+{
+  "name": "@presidente/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Motor de regras do Presidente (puro, sem UI nem rede)",
+  "main": "src/index.ts",
+  "types": "src/index.ts"
+}

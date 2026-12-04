@@ -144,6 +144,27 @@
     100% { opacity: 0; transform: translate(0, 28px) rotate(0deg) scale(.35); }
   }
 
+  /* nome e ranking */
+  .name { width: 230px; max-width: 100%; text-align: center; font: 800 18px var(--font-body); color: var(--text); background: var(--panel); border: 2px solid transparent; border-radius: 12px; padding: 12px; }
+  .name::placeholder { color: var(--muted); font-weight: 700; }
+  .name:focus { outline: none; border-color: var(--gold); }
+  .linkbtn { background: none; color: var(--muted); font-weight: 800; margin-top: 12px; padding: 10px; text-decoration: underline; }
+  .rank { height: 100%; display: flex; flex-direction: column; padding-block: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-bottom, 0px)); }
+  .rank .top { font: 22px/1 var(--font-display); color: var(--gold); padding: 6px 0 10px; }
+  .rank .top button { font: 800 14px var(--font-body); width: 72px; text-align: left; white-space: nowrap; background: none; color: var(--muted); }
+  .rank-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 12px; }
+  .rk { display: grid; grid-template-columns: 28px 1fr 48px 56px; gap: 6px; align-items: center; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,.08); font-variant-numeric: tabular-nums; }
+  .rk span:nth-child(n+3) { text-align: right; }
+  .rk.head { color: var(--muted); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+  .rk.me { background: rgba(245,197,66,.14); border-radius: 8px; color: var(--gold); }
+  .rk .nm { min-width: 0; overflow-wrap: anywhere; font-weight: 800; }
+  .rk small { color: var(--muted); font-size: 12px; font-weight: 700; }
+  .sec { color: var(--gold); font-size: 15px; margin: 18px 0 6px; }
+  .hist { display: flex; justify-content: space-between; gap: 8px; padding: 6px; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 14px; }
+  .empty { color: var(--muted); font-size: 13px; margin: 10px 0; }
+  .btn.danger { margin-top: 18px; width: 100%; background: #5b1f22; }
+  .modal h3 + .rk.head, .modal .rk { padding: 5px 4px; font-size: 14px; }
+
   @media (prefers-reduced-motion: reduce) {
     .fill { transition: none; }
     .fx, .fx * { animation: none !important; }

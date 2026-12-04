@@ -93,4 +93,10 @@ describe('nomes dos bots', () => {
     // a mesa é sempre a turma: com até 11 bots ninguém de fora aparece
     expect(names.every((n) => FAMILY_NAMES.includes(n))).toBe(true);
   });
+
+  it('não repete o nome do jogador (ignora maiúsculas)', () => {
+    const names = pickBotNames(11, mulberry32(9), ['emerson']);
+    expect(names).not.toContain('Emerson');
+    expect(new Set(names).size).toBe(11);
+  });
 });

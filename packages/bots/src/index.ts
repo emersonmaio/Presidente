@@ -135,7 +135,16 @@ function shuffled(items: readonly string[], rnd: () => number): string[] {
   return pool;
 }
 
-/** Sorteia `count` nomes diferentes: primeiro da turma, e só depois da reserva. */
-export function pickBotNames(count: number, rnd: () => number = Math.random): string[] {
-  return [...shuffled(FAMILY_NAMES, rnd), ...shuffled(EXTRA_NAMES, rnd)].slice(0, count);
+/** Sorteia `count` nomes diferentes: primeiro da turma, e só depois da reserva. `exclude` = nomes já usados (ex.: o do jogador). */
+export function pickBotNames(
+  count: number,
+  rnd: () => number = Math.random,
+  exclude: readonly string[] = [],
+): string[] {
+  const skip = new Set(exclude.map((n) => n.trim().toLowerCase()));
+  const ok = (n: string) => !skip.has(n.toLowerCase());
+  return [
+    ...shuffled(FAMILY_NAMES.filter(ok), rnd),
+    ...shuffled(EXTRA_NAMES.filter(ok), rnd),
+  ].slice(0, count);
 }

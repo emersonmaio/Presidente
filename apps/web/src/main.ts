@@ -23,7 +23,7 @@ import {
 } from '@presidente/engine';
 import { BotLevel, chooseMove, pickBotNames } from '@presidente/bots';
 
-const ME = 'Você';
+let ME = 'Você'; // nome do jogador (escolhido na tela inicial)
 const SUIT: Record<string, string> = { C: '♣', D: '♦', H: '♥', S: '♠' };
 const ICON: Record<string, string> = {
   Presidente: '👑',
@@ -56,6 +56,8 @@ interface Match {
   selected: string[];
   log: string[];
   rnd: () => number;
+  /** Resultado já foi gravado no ranking. */
+  recorded: boolean;
 }
 
 let match: Match | null = null;
@@ -83,6 +85,7 @@ function startMatch(playerIds: string[], matchNo: number, previousOrder?: string
     selected: [],
     log: [],
     rnd: mulberry32(seed + 7919),
+    recorded: false,
   };
   render();
 }
@@ -106,6 +109,7 @@ function act(move: Move): void {
   m.state = state;
   m.selected = [];
   m.deadline = Date.now() + TURN_SECONDS * 1000; // novo turno = novos 20 s (abrindo ou respondendo)
+  recordResult(m);
   render();
   checkFx(m, events);
 }
@@ -211,11 +215,97 @@ function cardHtml(c: Card, o: { sel?: boolean; dim?: boolean; sm?: boolean; tap?
     : `<div class="${cls}">${inner}</div>`;
 }
 
+// ---------------------------------------------------------------------------
+// Nome do jogador e ranking (salvos neste aparelho/navegador)
+// ---------------------------------------------------------------------------
+interface Score { pts: number; games: number; pres: number; lix: number }
+interface HistoryItem { t: number; n: number; pos: number; title: string; name: string }
+interface Saved { scores: Record<string, Score>; history: HistoryItem[] }
+
+const STORE_KEY = 'presidente.v1';
+const NAME_KEY = 'presidente.v1.name';
+
+function loadSaved(): Saved {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const o = JSON.parse(raw) as Saved;
+      if (o && typeof o.scores === 'object' && Array.isArray(o.history)) return o;
+    }
+  } catch { /* sem armazenamento: o ranking vale só até fechar a página */ }
+  return { scores: {}, history: [] };
+}
+function persist(): void {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch { /* ignora */ }
+}
+
+let saved: Saved = loadSaved();
+let playerName = '';
+try { playerName = localStorage.getItem(NAME_KEY) ?? ''; } catch { /* ignora */ }
+let screen: 'home' | 'ranking' = 'home';
+let confirmReset = false;
+
+const cleanName = (raw: string) => raw.replace(/\s+/g, ' ').trim().slice(0, 12);
+
+/** Pontos de uma partida: 1º ganha (jogadores − 1), o último ganha 0. */
+function recordResult(m: Match): void {
+  const s = m.state;
+  if (m.recorded || s.phase !== 'finished' || !s.ranking) return;
+  m.recorded = true;
+  const n = s.players.length;
+  s.ranking.forEach((seat, pos) => {
+    const id = (s.players[seat] as { id: string }).id;
+    const e = saved.scores[id] ?? (saved.scores[id] = { pts: 0, games: 0, pres: 0, lix: 0 });
+    e.pts += n - (pos + 1);
+    e.games += 1;
+    if (pos === 0) e.pres += 1;
+    if (pos === n - 1) e.lix += 1;
+  });
+  const myPos = s.ranking.findIndex((seat) => (s.players[seat] as { id: string }).id === ME);
+  saved.history = [
+    { t: Date.now(), n, pos: myPos + 1, title: titleForPosition(myPos, n), name: ME },
+    ...saved.history,
+  ].slice(0, 50);
+  persist();
+}
+
+function rankRows(limit: number): string {
+  const rows = Object.entries(saved.scores)
+    .sort((a, b) => b[1].pts - a[1].pts || b[1].pres - a[1].pres || a[0].localeCompare(b[0]))
+    .slice(0, limit);
+  if (!rows.length) return '<p class="empty">Ainda sem partidas. Termine uma partida para entrar no ranking.</p>';
+  return (
+    `<div class="rk head"><span>#</span><span>Jogador</span><span>Jogos</span><span>Pontos</span></div>` +
+    rows
+      .map(
+        ([name, e], i) =>
+          `<div class="rk ${name === ME ? 'me' : ''}"><span>${i + 1}</span><span class="nm">${esc(name)}<small>${e.pres ? ` 👑${e.pres}` : ''}${e.lix ? ` 🗑️${e.lix}` : ''}</small></span><span>${e.games}</span><span><b>${e.pts}</b></span></div>`,
+      )
+      .join('')
+  );
+}
+
+function rankingHtml(): string {
+  const hist = saved.history.slice(0, 10);
+  return `<div class="rank">
+    <div class="top"><button data-act="back">‹ Voltar</button><span>Ranking</span><span style="width:72px"></span></div>
+    <div class="rank-body">
+      <p class="empty" style="margin-top:0">Pontos por partida: 1º lugar ganha (jogadores − 1) e o último ganha 0.</p>
+      ${rankRows(30)}
+      <h3 class="sec">Últimas partidas</h3>
+      ${hist.length ? hist.map((h) => `<div class="hist"><span>${new Date(h.t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} · ${esc(h.name)}</span><span>${h.pos}º de ${h.n} · ${ICON[h.title] ?? ''} ${h.title}</span></div>`).join('') : '<p class="empty">Nenhuma partida salva ainda.</p>'}
+      <button class="btn danger" data-act="reset">${confirmReset ? 'Toque de novo para apagar tudo' : 'Zerar ranking'}</button>
+    </div>
+  </div>`;
+}
+
 function homeHtml(): string {
   return `<div class="home">
     <div style="font-size:56px" aria-hidden="true">👑</div>
     <h1>Presidente</h1>
     <p class="sub">Esvazie a mão primeiro. Cada jogada: no máximo ${TURN_SECONDS} segundos.</p>
+    <label class="lab" for="nameInput">Seu nome</label>
+    <input id="nameInput" class="name" maxlength="12" autocomplete="nickname" placeholder="Você" value="${esc(playerName)}">
     <div class="lab">Jogadores (você + bots)</div>
     <div class="stepper">
       <button data-act="minus" aria-label="Menos jogadores">−</button>
@@ -225,7 +315,7 @@ function homeHtml(): string {
     <div class="lab">Nível dos bots</div>
     <div class="levels">${LEVELS.map((l) => `<button data-level="${l.id}" aria-pressed="${l.id === level}">${l.label}</button>`).join('')}</div>
     <button class="go" data-act="play">Jogar contra bots</button>
-    <div class="note">Jogo online com amigos: em breve</div>
+    <button class="linkbtn" data-act="ranking">🏆 Ver ranking</button>
   </div>`;
 }
 
@@ -305,6 +395,7 @@ function gameHtml(m: Match): string {
     ? `<div class="overlay"><div class="modal">
         <h2>Resultado</h2>
         <ol>${s.ranking.map((seat, pos) => { const id = (s.players[seat] as { id: string }).id; return `<li class="${id === ME ? 'me' : ''}">${pos + 1}º ${ICON[titleForPosition(pos, n)]} ${titleForPosition(pos, n)}: ${esc(id)}</li>`; }).join('')}</ol>
+        <h3>Ranking geral</h3>${rankRows(5)}
         <button class="btn primary" data-act="next">Próxima partida</button>
         <button class="btn" data-act="exit">Voltar ao início</button>
       </div></div>`
@@ -331,7 +422,7 @@ function render(): void {
   if (!match) {
     window.clearInterval(clock);
     window.clearTimeout(botTimer);
-    app.innerHTML = homeHtml();
+    app.innerHTML = screen === 'ranking' ? rankingHtml() : homeHtml();
     return;
   }
   const prev = document.getElementById('hand');
@@ -400,8 +491,23 @@ app.addEventListener('click', (ev) => {
     case 'minus': players = Math.max(MIN_PLAYERS, players - 1); return render();
     case 'plus': players = Math.min(MAX_PLAYERS, players + 1); return render();
     case 'play':
-      startMatch([ME, ...pickBotNames(players - 1)], 1);
+      ME = cleanName(playerName) || 'Você';
+      startMatch([ME, ...pickBotNames(players - 1, Math.random, [ME])], 1);
       return;
+    case 'ranking':
+      screen = 'ranking';
+      confirmReset = false;
+      return render();
+    case 'back':
+      screen = 'home';
+      confirmReset = false;
+      return render();
+    case 'reset':
+      if (!confirmReset) { confirmReset = true; return render(); }
+      saved = { scores: {}, history: [] };
+      persist();
+      confirmReset = false;
+      return render();
     case 'start':
       if (m) { m.started = true; m.deadline = Date.now() + TURN_SECONDS * 1000; render(); }
       return;
@@ -422,6 +528,7 @@ app.addEventListener('click', (ev) => {
         }
         m.state = st;
         m.log = [];
+        recordResult(m);
         render();
         checkFx(m, []);
       }
@@ -439,6 +546,13 @@ app.addEventListener('click', (ev) => {
       }
       return;
   }
+});
+
+app.addEventListener('input', (ev) => {
+  const t = ev.target as HTMLInputElement;
+  if (t.id !== 'nameInput') return;
+  playerName = t.value;
+  try { localStorage.setItem(NAME_KEY, playerName); } catch { /* ignora */ }
 });
 
 clock = window.setInterval(tick, 250);

@@ -7,6 +7,8 @@ Jogo de cartas **Presidente** para celular — 7 a 12 jogadores, online (cada um
 ## Estrutura
 
 ```
+apps/
+  mobile/   # app do celular (React Native + Expo): jogo contra bots
 packages/
   engine/   # motor de regras (TypeScript puro, sem tela nem rede)
   bots/     # bots fácil / médio / difícil
@@ -16,7 +18,7 @@ docs/
   GAME_DESIGN.md
 ```
 
-Próximos passos: `apps/server` (salas online com timer de 20 s) e `apps/mobile` (app React Native + Expo).
+Próximo passo: `apps/server` (salas online com timer de 20 s).
 
 ## Como rodar
 
@@ -28,6 +30,14 @@ npm test            # testes do motor e dos bots
 npm run typecheck   # checagem de tipos
 npm run simulate    # partidas simuladas com 7 a 12 bots
 ```
+
+## Testar o jogo no celular
+
+1. Instale o app **Expo Go** (Android ou iPhone).
+2. No computador: `npm install` e depois `npm run mobile`.
+3. Leia o QR code que aparece no terminal com o Expo Go (celular e computador na mesma rede Wi‑Fi).
+
+Você joga contra bots (7 a 12 jogadores, 3 níveis). Cada jogada tem 20 s; se o tempo acabar, o app joga por você (abrindo: menor carta; respondendo: passa).
 
 ## Resumo das regras implementadas
 

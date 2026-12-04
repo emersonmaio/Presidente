@@ -21,6 +21,11 @@ export const RANK_VALUES: Readonly<Record<string, number>> = {
 
 export const RANK_LABELS: readonly string[] = Object.keys(RANK_VALUES);
 
+/** Valor numérico -> rótulo da carta (0 -> "A", 11 -> "J", 13 -> "K"...). */
+export function rankLabel(rank: number): string {
+  return RANK_LABELS.find((l) => RANK_VALUES[l] === rank) ?? String(rank);
+}
+
 export const KILL_RANK = 13;
 /** Máximo de cartas iguais em uma jogada. */
 export const MAX_GROUP = 4;

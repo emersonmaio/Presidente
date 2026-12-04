@@ -4,12 +4,14 @@
   "version": "0.1.0",
   "description": "Presidente — jogo de cartas para celular (7 a 12 jogadores)",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "simulate": "tsx scripts/simulate.ts"
+    "simulate": "tsx scripts/simulate.ts",
+    "mobile": "npm run start -w @presidente/mobile"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

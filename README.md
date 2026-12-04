@@ -12,6 +12,7 @@ apps/
 packages/
   engine/   # motor de regras (TypeScript puro, sem tela nem rede)
   bots/     # bots fácil / médio / difícil
+apps/web/   # versão para navegador (um único HTML, sem instalar nada)
 scripts/
   simulate.ts   # simula partidas só com bots (duração e equilíbrio)
 docs/
@@ -31,7 +32,11 @@ npm run typecheck   # checagem de tipos
 npm run simulate    # partidas simuladas com 7 a 12 bots
 ```
 
-## Testar o jogo no celular
+## Jogar no navegador (sem instalar nada)
+
+`npm run build:web` gera `apps/web/dist/presidente.html`: um único arquivo com motor, bots e tela. Abra no navegador do celular ou do computador.
+
+## Testar o jogo no celular (app Expo)
 
 1. Instale o app **Expo Go** (Android ou iPhone).
 2. No computador: `npm install` e depois `npm run mobile`.

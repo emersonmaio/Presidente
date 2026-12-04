@@ -4,3 +4,4 @@ coverage/
 .expo/
 *.log
 .DS_Store
+apps/web/dist/

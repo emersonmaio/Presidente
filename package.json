@@ -11,10 +11,12 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "simulate": "tsx scripts/simulate.ts",
-    "mobile": "npm run start -w @presidente/mobile"
+    "mobile": "npm run start -w @presidente/mobile",
+    "build:web": "node scripts/build-web.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0"

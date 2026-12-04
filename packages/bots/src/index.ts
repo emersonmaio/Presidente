@@ -116,6 +116,9 @@ export const BOT_NAMES: readonly string[] = [
   'Tia Nena', 'Seu Tonho', 'Mano Léo', 'Cacá', 'Biscoito', 'Tião',
   'Dona Zefa', 'Marcão', 'Juju', 'Careca', 'Prof. Dida', 'Mestre Cuca',
   'Tia Gigi', 'Bebeto', 'Dona Rita', 'Seu Nando', 'Nina', 'Chico',
+  // nomes pedidos pelo Emerson (Tião já está na lista acima)
+  'Edjane', 'Bedoria', 'Isadora', 'Isabela', 'Be', 'Melissa', 'Amanda',
+  'Evandro', 'Karen', 'Clarinha', 'Emerson', 'Dedinho',
 ];
 
 /** Sorteia `count` nomes diferentes (sem repetir) usando o gerador `rnd`. */

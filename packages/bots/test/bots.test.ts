@@ -21,6 +21,9 @@ function playGame(state: GameState, levels: BotLevel[], rnd: () => number): { st
   while (s.phase === 'playing') {
     const seat = s.turn;
     const view = publicView(s, seat);
+    // quem já saiu (mão vazia) nunca recebe a vez de novo
+    expect((s.players[seat] as { hand: unknown[] }).hand.length).toBeGreaterThan(0);
+    expect(s.finished.includes(seat)).toBe(false);
     const move = chooseMove(view, levels[seat % levels.length] as BotLevel, rnd);
     expect(validateMove(s, move)).toBeNull();
     s = applyMove(s, move).state;

@@ -112,7 +112,43 @@
   .modal .btn { width: 100%; margin-top: 12px; }
   .modal .btn + .btn { margin-top: 8px; }
 
-  @media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+  .secs { width: 56px; }
+
+  /* animações de fim: Presidente (1º) e Lixeiro (último) */
+  .fx { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; overflow: hidden; padding: 16px; animation: fxin .3s ease-out both; cursor: pointer; }
+  .fx.president { background: radial-gradient(circle at 50% 42%, rgba(245,197,66,.4), rgba(0,0,0,.88) 72%); }
+  .fx.trash { background: rgba(22,17,10,.9); }
+  .fx .word { font: 46px/1 var(--font-display); letter-spacing: 1px; position: relative; }
+  .fx .fxsub { color: var(--muted); font-weight: 800; position: relative; }
+  .fx .tap { position: absolute; bottom: max(20px, env(safe-area-inset-bottom, 0px)); color: var(--muted); font-size: 12px; opacity: .8; }
+  .president .word { color: var(--gold); text-shadow: 0 4px 0 #8a6a12; animation: pop .6s .55s both cubic-bezier(.2, 1.6, .4, 1); }
+  .president .crown { font-size: 112px; line-height: 1; position: relative; animation: drop .95s cubic-bezier(.25, 1.35, .4, 1) both; filter: drop-shadow(0 8px 18px rgba(0,0,0,.5)); }
+  .president .rays { position: absolute; left: 50%; top: 42%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax; background: repeating-conic-gradient(rgba(245,197,66,.2) 0 10deg, transparent 10deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 0, transparent 52%); mask-image: radial-gradient(circle, #000 0, transparent 52%); animation: spin 16s linear infinite; }
+  .conf { position: absolute; inset: 0; pointer-events: none; }
+  .conf i { position: absolute; top: -16px; width: 8px; height: 14px; border-radius: 2px; animation: fall linear infinite; }
+  .trash .word { color: #cdb99a; animation: shake .5s 1.4s 3 both; }
+  .trash .stage { position: relative; width: 150px; height: 150px; margin-bottom: 8px; }
+  .trash .bin { position: absolute; inset: 0; font-size: 120px; line-height: 150px; animation: wobble 1s 1.2s ease-in-out 3; filter: grayscale(.3); }
+  .trash .drop { position: absolute; left: 50%; top: 50%; margin: -30px 0 0 -21px; opacity: 0; animation: into 1.2s ease-in both; z-index: 2; }
+  @keyframes fxin { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
+  @keyframes drop { from { transform: translateY(-110vh) rotate(-35deg); } to { transform: none; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  @keyframes wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+  @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  @keyframes into {
+    0% { opacity: 0; transform: translate(var(--dx), -52vh) rotate(var(--rot)); }
+    12% { opacity: 1; }
+    78% { opacity: 1; transform: translate(0, -14px) rotate(0deg) scale(1); }
+    100% { opacity: 0; transform: translate(0, 28px) rotate(0deg) scale(.35); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fill { transition: none; }
+    .fx, .fx * { animation: none !important; }
+    .trash .drop, .conf { display: none; }
+  }
 </style>
 <div id="app"></div>
 <script>/*__BUNDLE__*/</script>

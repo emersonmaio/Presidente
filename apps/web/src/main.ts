@@ -67,8 +67,11 @@ const cardsText = (cards: Card[]) => cards.map((c) => rankLabel(c.rank)).join(' 
 const mySeat = (m: Match) => m.state.players.findIndex((p) => p.id === ME);
 const myHand = (m: Match) => (m.state.players[mySeat(m)] as { hand: Card[] }).hand;
 const isMyTurn = (m: Match) => m.started && m.state.phase === 'playing' && m.state.turn === mySeat(m);
+/** Já esvaziei a mão: não jogo mais nesta partida, só assisto os outros terminarem. */
+const humanOut = (m: Match) => m.state.phase === 'playing' && m.state.finished.includes(mySeat(m));
 
 function startMatch(playerIds: string[], matchNo: number, previousOrder?: string[]): void {
+  closeFx();
   const seed = Math.floor(Math.random() * 2 ** 31);
   match = {
     playerIds,
@@ -102,8 +105,62 @@ function act(move: Move): void {
   m.log = [...describeEvents(events, m.state), ...m.log].slice(0, 4);
   m.state = state;
   m.selected = [];
-  m.deadline = Date.now() + TURN_SECONDS * 1000;
+  m.deadline = Date.now() + TURN_SECONDS * 1000; // novo turno = novos 20 s (abrindo ou respondendo)
   render();
+  checkFx(m, events);
+}
+
+// ---------------------------------------------------------------------------
+// Animações: Presidente (saiu em 1º) e Lixeiro (ficou em último)
+// ---------------------------------------------------------------------------
+let fxTimer: number | undefined;
+
+function closeFx(): void {
+  window.clearTimeout(fxTimer);
+  document.getElementById('fx')?.remove();
+}
+
+function confettiHtml(): string {
+  const colors = ['#f5c542', '#fbfaf5', '#43c06c', '#e5484d', '#5aa9ff'];
+  return `<div class="conf" aria-hidden="true">${Array.from({ length: 40 }, (_, i) => {
+    const left = Math.round((i * 97) % 100);
+    const delay = ((i * 37) % 20) / 10;
+    const dur = 2.2 + ((i * 13) % 15) / 10;
+    return `<i style="left:${left}%;animation-delay:${delay}s;animation-duration:${dur}s;background:${colors[i % colors.length]}"></i>`;
+  }).join('')}</div>`;
+}
+
+function showFx(kind: 'president' | 'trash', m: Match): void {
+  closeFx();
+  const el = document.createElement('div');
+  el.id = 'fx';
+  el.className = `fx ${kind}`;
+  el.setAttribute('role', 'dialog');
+  if (kind === 'president') {
+    el.innerHTML = `<div class="rays" aria-hidden="true"></div>${confettiHtml()}
+      <div class="crown" aria-hidden="true">👑</div>
+      <div class="word">PRESIDENTE!</div>
+      <div class="fxsub">Você saiu em 1º lugar</div>
+      <div class="tap">toque para continuar</div>`;
+  } else {
+    const left = myHand(m).slice(0, 6);
+    el.innerHTML = `<div class="stage" aria-hidden="true">
+        ${left.map((c, i) => `<div class="drop" style="--dx:${(i - 2.5) * 34}px;--rot:${(i % 2 ? 1 : -1) * (20 + i * 12)}deg;animation-delay:${0.2 + i * 0.28}s">${cardHtml(c, { sm: true })}</div>`).join('')}
+        <div class="bin">🗑️</div>
+      </div>
+      <div class="word">LIXEIRO!</div>
+      <div class="fxsub">Você ficou em último lugar</div>
+      <div class="tap">toque para continuar</div>`;
+  }
+  el.addEventListener('click', closeFx);
+  document.body.appendChild(el);
+  fxTimer = window.setTimeout(closeFx, kind === 'president' ? 4200 : 5200);
+}
+
+function checkFx(m: Match, events: GameEvent[]): void {
+  const me = mySeat(m);
+  if (events.some((e) => e.type === 'out' && e.seat === me && e.position === 1)) showFx('president', m);
+  else if (m.state.phase === 'finished' && m.state.ranking && m.state.ranking[m.state.ranking.length - 1] === me) showFx('trash', m);
 }
 
 function scheduleBot(): void {
@@ -115,7 +172,7 @@ function scheduleBot(): void {
     const cur = match;
     if (!cur || cur.state.phase !== 'playing' || cur.state.turn !== seat) return;
     act(chooseMove(publicView(cur.state, seat), level, cur.rnd));
-  }, 650 + m.rnd() * 900);
+  }, humanOut(m) ? 180 + m.rnd() * 140 : 650 + m.rnd() * 900); // quem já saiu assiste mais rápido
 }
 
 function tapCard(id: string): void {
@@ -176,6 +233,7 @@ function statusText(m: Match): string {
   const s = m.state;
   if (s.phase === 'finished') return 'Fim da partida';
   if (!m.started) return '';
+  if (humanOut(m)) return `Você saiu em ${s.finished.indexOf(mySeat(m)) + 1}º lugar e não joga mais nesta partida. Aguarde os outros terminarem.`;
   if (isMyTurn(m)) {
     if (s.pile) return `Sua vez: jogue ${s.pile.count} carta(s) maior(es) ou passe`;
     return s.mustSingle ? 'Sua vez: abra com 1 carta' : 'Sua vez: abra com 1 a 4 cartas iguais';
@@ -225,6 +283,13 @@ function gameHtml(m: Match): string {
     .map((c) => cardHtml(c, { sel: m.selected.includes(c.id), dim: my && !ranks.has(c.rank), tap: true }))
     .join('');
 
+  const actions = humanOut(m) && !done
+    ? `<div class="actions"><button class="btn primary" data-act="skip">Ver o resultado agora</button></div>`
+    : `<div class="actions">
+      <button class="btn" data-act="pass" ${canPass ? '' : 'disabled'}>Passar</button>
+      <button class="btn" data-act="lowest" ${my ? '' : 'disabled'}>Menor jogável</button>
+      <button class="btn primary" data-act="playcards" ${canPlay ? '' : 'disabled'}>Jogar${m.selected.length ? ` (${m.selected.length})` : ''}</button>
+    </div>`;
   const myExchange = s.exchange.filter((r) => r.from === me || r.to === me);
   const start = !m.started && !done
     ? `<div class="overlay"><div class="modal">
@@ -255,11 +320,7 @@ function gameHtml(m: Match): string {
       <div class="log">${m.log.slice(0, 3).map((l) => `<div>${esc(l)}</div>`).join('')}</div>
     </div>
     <div class="timer"><div class="track"><div class="fill" id="fill"></div></div><div class="secs" id="secs"></div></div>
-    <div class="actions">
-      <button class="btn" data-act="pass" ${canPass ? '' : 'disabled'}>Passar</button>
-      <button class="btn" data-act="lowest" ${my ? '' : 'disabled'}>Menor jogável</button>
-      <button class="btn primary" data-act="playcards" ${canPlay ? '' : 'disabled'}>Jogar${m.selected.length ? ` (${m.selected.length})` : ''}</button>
-    </div>
+    ${actions}
     <div class="handhead"><span>${ICON[myTitle]} ${ME}: ${myTitle}</span><span>${s.finished.includes(me) ? `saiu ${s.finished.indexOf(me) + 1}º` : `${myHand(m).length} cartas`}</span></div>
     <div class="hand" id="hand">${hand}</div>
     ${start}${end}
@@ -293,6 +354,18 @@ function updateTimer(): void {
     secs.textContent = '';
     return;
   }
+  // Os 20 s são do jogador da vez: a barra só conta na sua vez (abrindo ou respondendo).
+  if (!isMyTurn(m)) {
+    fill.style.width = '100%';
+    fill.style.opacity = '.3';
+    fill.style.background = 'var(--muted)';
+    secs.style.color = 'var(--muted)';
+    secs.style.fontSize = '12px';
+    secs.textContent = humanOut(m) ? '' : 'aguarde';
+    return;
+  }
+  fill.style.opacity = '1';
+  secs.style.fontSize = '';
   const left = Math.max(0, Math.ceil((m.deadline - Date.now()) / 1000));
   fill.style.width = `${(left / TURN_SECONDS) * 100}%`;
   fill.style.background = left > 10 ? 'var(--ok)' : left > 5 ? 'var(--warn)' : 'var(--danger)';
@@ -336,8 +409,23 @@ app.addEventListener('click', (ev) => {
       if (m) startMatch(m.playerIds, m.matchNo + 1, nextOrder(m.state));
       return;
     case 'exit':
+      closeFx();
       match = null;
       return render();
+    case 'skip':
+      if (m && humanOut(m)) {
+        // quem saiu pode pular: os bots terminam a partida na hora
+        let st = m.state;
+        let guard = 0;
+        while (st.phase === 'playing' && guard++ < 5000) {
+          st = applyMove(st, chooseMove(publicView(st, st.turn), level, m.rnd)).state;
+        }
+        m.state = st;
+        m.log = [];
+        render();
+        checkFx(m, []);
+      }
+      return;
     case 'pass':
       if (m && isMyTurn(m) && m.state.pile) act({ type: 'pass' });
       return;

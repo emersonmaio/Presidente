@@ -110,23 +110,32 @@ function chooseSmart(
   return (plays[0] as PlayOption).move;
 }
 
-/** Nomes dos bots (curtos, para caber nas fichas dos jogadores). Nenhum é "Você". */
-export const BOT_NAMES: readonly string[] = [
-  'Seu Zé', 'Dona Neide', 'Tio Beto', 'Vovó Lia', 'Zeca', 'Dona Cota',
-  'Tia Nena', 'Seu Tonho', 'Mano Léo', 'Cacá', 'Biscoito', 'Tião',
-  'Dona Zefa', 'Marcão', 'Juju', 'Careca', 'Prof. Dida', 'Mestre Cuca',
-  'Tia Gigi', 'Bebeto', 'Dona Rita', 'Seu Nando', 'Nina', 'Chico',
-  // nomes pedidos pelo Emerson (Tião já está na lista acima)
+/** A turma da mesa: sempre têm prioridade (mesa fixa). Máximo de bots por partida = 11. */
+export const FAMILY_NAMES: readonly string[] = [
   'Edjane', 'Bedoria', 'Isadora', 'Isabela', 'Be', 'Melissa', 'Amanda',
-  'Evandro', 'Karen', 'Clarinha', 'Emerson', 'Dedinho',
+  'Evandro', 'Karen', 'Clarinha', 'Tião', 'Emerson', 'Dedinho',
 ];
 
-/** Sorteia `count` nomes diferentes (sem repetir) usando o gerador `rnd`. */
-export function pickBotNames(count: number, rnd: () => number = Math.random): string[] {
-  const pool = BOT_NAMES.slice();
+/** Reserva: só entram se a turma não bastar (hoje nunca, pois são 13 nomes para no máximo 11 bots). */
+const EXTRA_NAMES: readonly string[] = [
+  'Seu Zé', 'Dona Neide', 'Tio Beto', 'Vovó Lia', 'Zeca', 'Dona Cota',
+  'Tia Nena', 'Seu Tonho', 'Mano Léo', 'Cacá', 'Biscoito', 'Dona Zefa',
+  'Marcão', 'Juju', 'Careca', 'Prof. Dida', 'Mestre Cuca', 'Tia Gigi',
+  'Bebeto', 'Dona Rita', 'Seu Nando', 'Nina', 'Chico',
+];
+
+export const BOT_NAMES: readonly string[] = [...FAMILY_NAMES, ...EXTRA_NAMES];
+
+function shuffled(items: readonly string[], rnd: () => number): string[] {
+  const pool = items.slice();
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [pool[i], pool[j]] = [pool[j] as string, pool[i] as string];
   }
-  return pool.slice(0, count);
+  return pool;
+}
+
+/** Sorteia `count` nomes diferentes: primeiro da turma, e só depois da reserva. */
+export function pickBotNames(count: number, rnd: () => number = Math.random): string[] {
+  return [...shuffled(FAMILY_NAMES, rnd), ...shuffled(EXTRA_NAMES, rnd)].slice(0, count);
 }

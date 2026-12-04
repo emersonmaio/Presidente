@@ -10,7 +10,7 @@ import {
   publicView,
   validateMove,
 } from '@presidente/engine';
-import { BOT_NAMES, BotLevel, chooseMove, pickBotNames } from '../src';
+import { BOT_NAMES, BotLevel, chooseMove, FAMILY_NAMES, pickBotNames } from '../src';
 
 const LEVELS: BotLevel[] = ['easy', 'medium', 'hard'];
 
@@ -90,5 +90,7 @@ describe('nomes dos bots', () => {
     expect(BOT_NAMES).not.toContain('Você');
     const names = pickBotNames(11, mulberry32(5));
     expect(new Set(names).size).toBe(11);
+    // a mesa é sempre a turma: com até 11 bots ninguém de fora aparece
+    expect(names.every((n) => FAMILY_NAMES.includes(n))).toBe(true);
   });
 });

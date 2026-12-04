@@ -15,12 +15,12 @@ import {
   TURN_SECONDS,
   validateMove,
 } from '@presidente/engine';
-import { BotLevel, chooseMove } from '@presidente/bots';
+import { BotLevel, chooseMove, pickBotNames } from '@presidente/bots';
 
 export const ME = 'Você';
 
 export function makePlayerIds(count: number): string[] {
-  return [ME, ...Array.from({ length: count - 1 }, (_, i) => `Bot ${i + 1}`)];
+  return [ME, ...pickBotNames(count - 1)];
 }
 
 export interface MatchOptions {

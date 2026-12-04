@@ -10,7 +10,7 @@ import {
   publicView,
   validateMove,
 } from '@presidente/engine';
-import { BotLevel, chooseMove } from '../src';
+import { BOT_NAMES, BotLevel, chooseMove, pickBotNames } from '../src';
 
 const LEVELS: BotLevel[] = ['easy', 'medium', 'hard'];
 
@@ -80,5 +80,15 @@ describe('bots', () => {
       s = applyMove(s, m).state;
     }
     expect(s.phase).toBe('finished');
+  });
+});
+
+describe('nomes dos bots', () => {
+  it('há nomes para 11 bots, sem repetir e sem usar "Você"', () => {
+    expect(BOT_NAMES.length).toBeGreaterThanOrEqual(11);
+    expect(new Set(BOT_NAMES).size).toBe(BOT_NAMES.length);
+    expect(BOT_NAMES).not.toContain('Você');
+    const names = pickBotNames(11, mulberry32(5));
+    expect(new Set(names).size).toBe(11);
   });
 });

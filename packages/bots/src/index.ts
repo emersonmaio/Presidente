@@ -109,3 +109,21 @@ function chooseSmart(
   if (canPass) return { type: 'pass' };
   return (plays[0] as PlayOption).move;
 }
+
+/** Nomes dos bots (curtos, para caber nas fichas dos jogadores). Nenhum é "Você". */
+export const BOT_NAMES: readonly string[] = [
+  'Seu Zé', 'Dona Neide', 'Tio Beto', 'Vovó Lia', 'Zeca', 'Dona Cota',
+  'Tia Nena', 'Seu Tonho', 'Mano Léo', 'Cacá', 'Biscoito', 'Tião',
+  'Dona Zefa', 'Marcão', 'Juju', 'Careca', 'Prof. Dida', 'Mestre Cuca',
+  'Tia Gigi', 'Bebeto', 'Dona Rita', 'Seu Nando', 'Nina', 'Chico',
+];
+
+/** Sorteia `count` nomes diferentes (sem repetir) usando o gerador `rnd`. */
+export function pickBotNames(count: number, rnd: () => number = Math.random): string[] {
+  const pool = BOT_NAMES.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [pool[i], pool[j]] = [pool[j] as string, pool[i] as string];
+  }
+  return pool.slice(0, count);
+}

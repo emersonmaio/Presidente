@@ -21,7 +21,7 @@ import {
   TURN_SECONDS,
   validateMove,
 } from '@presidente/engine';
-import { BotLevel, chooseMove } from '@presidente/bots';
+import { BotLevel, chooseMove, pickBotNames } from '@presidente/bots';
 
 const ME = 'Você';
 const SUIT: Record<string, string> = { C: '♣', D: '♦', H: '♥', S: '♠' };
@@ -400,7 +400,7 @@ app.addEventListener('click', (ev) => {
     case 'minus': players = Math.max(MIN_PLAYERS, players - 1); return render();
     case 'plus': players = Math.min(MAX_PLAYERS, players + 1); return render();
     case 'play':
-      startMatch([ME, ...Array.from({ length: players - 1 }, (_, i) => `Bot ${i + 1}`)], 1);
+      startMatch([ME, ...pickBotNames(players - 1)], 1);
       return;
     case 'start':
       if (m) { m.started = true; m.deadline = Date.now() + TURN_SECONDS * 1000; render(); }

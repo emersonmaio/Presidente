@@ -12,5 +12,5 @@
     "lib": ["ES2022"],
     "types": ["node"]
   },
-  "include": ["packages/*/src", "packages/*/test", "scripts"]
+  "include": ["packages/*/src", "packages/*/test", "apps/server/src", "apps/server/test", "scripts"]
 }

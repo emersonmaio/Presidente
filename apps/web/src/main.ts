@@ -16,6 +16,7 @@ import {
   newGame,
   nextOrder,
   publicView,
+  PublicView,
   rankLabel,
   titleForPosition,
   TURN_SECONDS,
@@ -58,6 +59,12 @@ interface Match {
   rnd: () => number;
   /** Resultado já foi gravado no ranking. */
   recorded: boolean;
+  /** Partida em rede: quem manda é o servidor da mesa. */
+  online?: boolean;
+  /** Sou o anfitrião da mesa (só ele começa a próxima partida). */
+  leader?: boolean;
+  /** Número do último lance recebido do servidor (evita repetir animações). */
+  seq?: number;
 }
 
 let match: Match | null = null;
@@ -104,6 +111,13 @@ function describeEvents(events: GameEvent[], before: GameState): string[] {
 function act(move: Move): void {
   const m = match;
   if (!m || m.state.phase !== 'playing') return;
+  if (m.online) {
+    // em rede o servidor valida e confere os 20 s; aqui só enviamos a jogada
+    sendNet({ t: 'move', move });
+    m.selected = [];
+    render();
+    return;
+  }
   const { state, events } = applyMove(m.state, move);
   m.log = [...describeEvents(events, m.state), ...m.log].slice(0, 4);
   m.state = state;
@@ -170,7 +184,7 @@ function checkFx(m: Match, events: GameEvent[]): void {
 function scheduleBot(): void {
   window.clearTimeout(botTimer);
   const m = match;
-  if (!m || !m.started || m.state.phase !== 'playing' || m.state.turn === mySeat(m)) return;
+  if (!m || m.online || !m.started || m.state.phase !== 'playing' || m.state.turn === mySeat(m)) return;
   const seat = m.state.turn;
   botTimer = window.setTimeout(() => {
     const cur = match;
@@ -201,6 +215,246 @@ function tapCard(id: string): void {
         : [id];
   }
   render();
+}
+
+// ---------------------------------------------------------------------------
+// Jogo em rede: a mesa roda no celular do anfitrião e todos jogam só pelo roteador
+// ---------------------------------------------------------------------------
+interface LobbyMsg {
+  phase: string;
+  you: string;
+  leader: boolean;
+  seats: number;
+  level: BotLevel;
+  players: { name: string; online: boolean; leader: boolean }[];
+}
+
+const TOKEN_KEY = 'presidente.v1.token';
+const net = {
+  ws: null as WebSocket | null,
+  token: '',
+  active: false, // já entrou na mesa
+  joinedConn: false, // esta conexão já foi aceita
+  connecting: false,
+  reconnecting: false,
+  retry: undefined as number | undefined,
+  error: '',
+  toast: '',
+  lobby: null as LobbyMsg | null,
+};
+try { net.token = localStorage.getItem(TOKEN_KEY) ?? ''; } catch { /* ignora */ }
+
+/** O jogo em rede só existe quando a página é aberta pelo endereço da mesa (http://IP:porta). */
+const netAvailable = () => location.protocol === 'http:' && !!location.host;
+const netUrl = () => `ws://${location.host}/ws`;
+function sendNet(o: object): void {
+  if (net.ws && net.ws.readyState === 1) net.ws.send(JSON.stringify(o));
+}
+
+function connectNet(silent = false): void {
+  window.clearTimeout(net.retry);
+  net.connecting = true;
+  net.joinedConn = false;
+  net.error = '';
+  let ws: WebSocket;
+  try {
+    ws = new WebSocket(netUrl());
+  } catch {
+    net.connecting = false;
+    net.error = 'Não consegui abrir a conexão com a mesa.';
+    render();
+    return;
+  }
+  net.ws = ws;
+  ws.onopen = () => {
+    net.connecting = false;
+    ws.send(JSON.stringify(silent ? { t: 'resume', token: net.token } : { t: 'join', name: cleanName(playerName), token: net.token }));
+  };
+  ws.onmessage = (ev) => {
+    try { handleNet(JSON.parse(String(ev.data))); } catch { /* ignora mensagem estranha */ }
+  };
+  ws.onclose = () => {
+    if (net.ws !== ws) return;
+    net.ws = null;
+    net.connecting = false;
+    if (net.active) {
+      net.reconnecting = true; // caiu no meio do jogo: tenta voltar sozinho
+      render();
+      net.retry = window.setTimeout(() => connectNet(), 2000);
+    } else if (silent) {
+      render(); // retomada silenciosa não achou a mesa: fica na tela inicial
+    } else {
+      if (!net.error) net.error = 'Não encontrei a mesa. Confira se o anfitrião ligou a mesa e se você está no mesmo Wi-Fi.';
+      render();
+    }
+  };
+  ws.onerror = () => { /* o onclose cuida */ };
+  render();
+}
+
+function leaveNet(): void {
+  window.clearTimeout(net.retry);
+  sendNet({ t: 'leave' });
+  const ws = net.ws;
+  net.ws = null;
+  net.active = false;
+  net.reconnecting = false;
+  net.connecting = false;
+  net.lobby = null;
+  net.error = '';
+  try { ws?.close(); } catch { /* ignora */ }
+  closeFx();
+  match = null;
+  screen = 'home';
+  render();
+}
+
+/** Monta um GameState a partir do que o servidor mostra ao jogador: só a própria mão; das outras, a contagem. */
+function viewToState(v: PublicView): GameState {
+  const hidden = (i: number): Card => ({ id: `?${i}`, rank: -1, suit: 'S', deck: 0 });
+  return {
+    players: v.playerIds.map((id, seat) => ({
+      id,
+      hand: seat === v.mySeat ? v.myHand : Array.from({ length: v.handCounts[seat] ?? 0 }, (_, i) => hidden(i)),
+    })),
+    phase: v.phase,
+    turn: v.turn,
+    pile: v.pile,
+    passed: v.passed,
+    mustSingle: v.mustSingle,
+    finished: v.finished,
+    ranking: v.ranking,
+    burned: [],
+    exchange: v.myExchange,
+  };
+}
+
+interface GameMsg {
+  phase: 'intro' | 'playing' | 'finished';
+  matchNo: number;
+  seq: number;
+  leader: boolean;
+  now: number;
+  deadline: number;
+  view: PublicView;
+  lines: string[];
+  events: GameEvent[];
+}
+
+function applyGame(msg: GameMsg): void {
+  const state = viewToState(msg.view);
+  let m = match;
+  const isNew = !m || !m.online || m.matchNo !== msg.matchNo;
+  if (isNew || !m) {
+    closeFx();
+    m = match = {
+      playerIds: msg.view.playerIds,
+      matchNo: msg.matchNo,
+      state,
+      started: false,
+      deadline: 0,
+      selected: [],
+      log: [],
+      rnd: Math.random,
+      recorded: false,
+      online: true,
+      leader: msg.leader,
+      seq: -1,
+    };
+  }
+  m.state = state;
+  m.leader = msg.leader;
+  m.started = msg.phase !== 'intro';
+  m.deadline = msg.deadline ? msg.deadline - (msg.now - Date.now()) : 0; // relógio do servidor -> deste aparelho
+  const fresh = msg.seq !== m.seq;
+  if (fresh) {
+    m.seq = msg.seq;
+    m.log = [...msg.lines, ...m.log].slice(0, 4);
+  }
+  if (!isMyTurn(m) || fresh) m.selected = [];
+  recordResult(m);
+  render();
+  if (fresh) checkFx(m, msg.events);
+}
+
+function handleNet(msg: { t: string; [k: string]: unknown }): void {
+  switch (msg.t) {
+    case 'joined':
+      net.active = true;
+      net.joinedConn = true;
+      net.reconnecting = false;
+      net.token = String(msg.token);
+      try { localStorage.setItem(TOKEN_KEY, net.token); } catch { /* ignora */ }
+      ME = String(msg.name);
+      if (!match) screen = 'lobby';
+      return render();
+    case 'lobby':
+      net.lobby = msg as unknown as LobbyMsg;
+      if (net.lobby.phase === 'lobby') {
+        closeFx();
+        match = null; // a mesa voltou ao começo
+        screen = 'lobby';
+      }
+      return render();
+    case 'noresume': {
+      // a mesa não guardou meu lugar (ex.: servidor reiniciado): volta ao início sem alarde
+      const ws = net.ws;
+      net.ws = null;
+      net.active = false;
+      try { ws?.close(); } catch { /* ignora */ }
+      return render();
+    }
+    case 'game':
+      return applyGame(msg as unknown as GameMsg);
+    case 'error':
+      if (!net.joinedConn) {
+        // recusado ao entrar (nome repetido, partida em andamento...)
+        net.error = String(msg.message);
+        net.active = false;
+        const ws = net.ws;
+        net.ws = null;
+        try { ws?.close(); } catch { /* ignora */ }
+        match = null;
+        screen = 'lobby';
+        return render();
+      }
+      net.toast = String(msg.message);
+      render();
+      window.setTimeout(() => { net.toast = ''; render(); }, 2500);
+      return;
+  }
+}
+
+function lobbyHtml(): string {
+  const L = net.lobby;
+  if (!net.active || !L) {
+    return `<div class="home">
+      <h1 style="font-size:30px">Mesa na rede</h1>
+      <p class="sub">${net.error ? esc(net.error) : 'Entrando na mesa…'}</p>
+      <button class="go" data-act="netback">Voltar</button>
+    </div>`;
+  }
+  const waiting = L.phase === 'finished';
+  const controls =
+    L.leader && !waiting
+      ? `<div class="lab">Jogadores na mesa (os bots completam)</div>
+         <div class="stepper">
+           <button data-act="netminus" aria-label="Menos jogadores">−</button>
+           <output>${L.seats}</output>
+           <button data-act="netplus" aria-label="Mais jogadores">+</button>
+         </div>
+         <div class="lab">Nível dos bots</div>
+         <div class="levels">${LEVELS.map((l) => `<button data-netlevel="${l.id}" aria-pressed="${l.id === L.level}">${l.label}</button>`).join('')}</div>
+         <button class="go" data-act="netstart">Começar partida</button>`
+      : `<p class="sub" style="margin-top:18px">${waiting ? 'A partida terminou. Aguarde o anfitrião começar a próxima.' : 'Aguardando o anfitrião começar a partida…'}</p>`;
+  return `<div class="home lobby">
+    <h1 style="font-size:30px">Mesa na rede</h1>
+    <div class="note" style="margin:0 0 8px">Endereço da mesa: ${esc(location.host)}</div>
+    <div class="lab">Na mesa (${L.players.length})</div>
+    <ul class="plist">${L.players.map((p) => `<li class="${p.name === ME ? 'me' : ''}">${p.leader ? '👑 ' : ''}${esc(p.name)}${p.online ? '' : ' <small>(sem conexão)</small>'}</li>`).join('')}</ul>
+    ${controls}
+    <button class="linkbtn" data-act="netback">Sair da mesa</button>
+  </div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -242,7 +496,7 @@ function persist(): void {
 let saved: Saved = loadSaved();
 let playerName = '';
 try { playerName = localStorage.getItem(NAME_KEY) ?? ''; } catch { /* ignora */ }
-let screen: 'home' | 'ranking' = 'home';
+let screen: 'home' | 'ranking' | 'lobby' = 'home';
 let confirmReset = false;
 
 const cleanName = (raw: string) => raw.replace(/\s+/g, ' ').trim().slice(0, 12);
@@ -315,6 +569,9 @@ function homeHtml(): string {
     <div class="lab">Nível dos bots</div>
     <div class="levels">${LEVELS.map((l) => `<button data-level="${l.id}" aria-pressed="${l.id === level}">${l.label}</button>`).join('')}</div>
     <button class="go" data-act="play">Jogar contra bots</button>
+    ${netAvailable()
+      ? `<button class="go alt" data-act="netjoin">🌐 Jogar na rede (roteador)</button>${net.error ? `<div class="note warn">${esc(net.error)}</div>` : ''}`
+      : '<div class="note">Para jogar em rede com os amigos, abra o endereço da mesa do anfitrião.</div>'}
     <button class="linkbtn" data-act="ranking">🏆 Ver ranking</button>
   </div>`;
 }
@@ -374,7 +631,9 @@ function gameHtml(m: Match): string {
     .join('');
 
   const actions = humanOut(m) && !done
-    ? `<div class="actions"><button class="btn primary" data-act="skip">Ver o resultado agora</button></div>`
+    ? m.online
+      ? `<div class="actions"><p class="empty" style="margin:0 auto">Aguarde os outros terminarem…</p></div>`
+      : `<div class="actions"><button class="btn primary" data-act="skip">Ver o resultado agora</button></div>`
     : `<div class="actions">
       <button class="btn" data-act="pass" ${canPass ? '' : 'disabled'}>Passar</button>
       <button class="btn" data-act="lowest" ${my ? '' : 'disabled'}>Menor jogável</button>
@@ -387,7 +646,7 @@ function gameHtml(m: Match): string {
         <ol>${s.players.map((p, seat) => `<li class="${p.id === ME ? 'me' : ''}">${seat + 1}º ${ICON[titleForPosition(seat, n)]} ${titleForPosition(seat, n)}: ${esc(p.id)}</li>`).join('')}</ol>
         ${myExchange.length ? `<h3>Troca de cartas</h3>${myExchange.map((r) => `<div>${r.from === me ? 'Você deu' : 'Você recebeu'}: ${cardsText(r.cards)}</div>`).join('')}` : ''}
         <p class="hint">Cada jogada tem no máximo ${TURN_SECONDS} segundos.</p>
-        <button class="btn primary" data-act="start">Começar</button>
+        ${m.online ? '<p class="hint">A partida começa em instantes…</p>' : '<button class="btn primary" data-act="start">Começar</button>'}
       </div></div>`
     : '';
 
@@ -396,18 +655,18 @@ function gameHtml(m: Match): string {
         <h2>Resultado</h2>
         <ol>${s.ranking.map((seat, pos) => { const id = (s.players[seat] as { id: string }).id; return `<li class="${id === ME ? 'me' : ''}">${pos + 1}º ${ICON[titleForPosition(pos, n)]} ${titleForPosition(pos, n)}: ${esc(id)}</li>`; }).join('')}</ol>
         <h3>Ranking geral</h3>${rankRows(5)}
-        <button class="btn primary" data-act="next">Próxima partida</button>
-        <button class="btn" data-act="exit">Voltar ao início</button>
+        ${m.online && !m.leader ? '<p class="hint">Aguardando o anfitrião começar a próxima partida…</p>' : '<button class="btn primary" data-act="next">Próxima partida</button>'}
+        <button class="btn" data-act="exit">${m.online ? 'Sair da mesa' : 'Voltar ao início'}</button>
       </div></div>`
     : '';
 
   return `<div class="game">
-    <div class="top"><span>Partida ${m.matchNo}</span><button data-act="exit">Sair</button></div>
+    <div class="top"><span>Partida ${m.matchNo}${net.reconnecting ? ' · reconectando…' : ''}</span><button data-act="exit">Sair</button></div>
     <div class="chips">${chips}</div>
     <div class="table">
       <div class="pile">${pile}</div>
       <div class="by">${by}</div>
-      <div class="status" aria-live="polite">${statusText(m)}</div>
+      <div class="status" aria-live="polite">${net.toast ? esc(net.toast) : statusText(m)}</div>
       <div class="log">${m.log.slice(0, 3).map((l) => `<div>${esc(l)}</div>`).join('')}</div>
     </div>
     <div class="timer"><div class="track"><div class="fill" id="fill"></div></div><div class="secs" id="secs"></div></div>
@@ -422,7 +681,7 @@ function render(): void {
   if (!match) {
     window.clearInterval(clock);
     window.clearTimeout(botTimer);
-    app.innerHTML = screen === 'ranking' ? rankingHtml() : homeHtml();
+    app.innerHTML = screen === 'ranking' ? rankingHtml() : screen === 'lobby' ? lobbyHtml() : homeHtml();
     return;
   }
   const prev = document.getElementById('hand');
@@ -471,6 +730,7 @@ function updateTimer(): void {
 function tick(): void {
   const m = match;
   if (!m || !m.started || m.state.phase !== 'playing') return;
+  if (m.online) return updateTimer(); // em rede o servidor confere o tempo e joga por quem estourar
   if (Date.now() >= m.deadline) act(autoMove(m.state)); // tempo esgotado: abrindo = menor carta; respondendo = passa
   else updateTimer();
 }
@@ -479,12 +739,16 @@ function tick(): void {
 // Eventos
 // ---------------------------------------------------------------------------
 app.addEventListener('click', (ev) => {
-  const t = (ev.target as HTMLElement).closest('[data-act],[data-level],[data-card]') as HTMLElement | null;
+  const t = (ev.target as HTMLElement).closest('[data-act],[data-level],[data-netlevel],[data-card]') as HTMLElement | null;
   if (!t) return;
   if (t.dataset.card) return tapCard(t.dataset.card);
   if (t.dataset.level) {
     level = t.dataset.level as BotLevel;
     return render();
+  }
+  if (t.dataset.netlevel) {
+    sendNet({ t: 'config', seats: net.lobby?.seats, level: t.dataset.netlevel });
+    return;
   }
   const m = match;
   switch (t.dataset.act) {
@@ -494,6 +758,18 @@ app.addEventListener('click', (ev) => {
       ME = cleanName(playerName) || 'Você';
       startMatch([ME, ...pickBotNames(players - 1, Math.random, [ME])], 1);
       return;
+    case 'netjoin':
+      if (!cleanName(playerName)) { net.error = 'Digite seu nome antes de entrar na mesa.'; return render(); }
+      screen = 'lobby';
+      return connectNet();
+    case 'netback':
+      return leaveNet();
+    case 'netminus':
+      return sendNet({ t: 'config', seats: (net.lobby?.seats ?? 8) - 1, level: net.lobby?.level });
+    case 'netplus':
+      return sendNet({ t: 'config', seats: (net.lobby?.seats ?? 8) + 1, level: net.lobby?.level });
+    case 'netstart':
+      return sendNet({ t: 'start' });
     case 'ranking':
       screen = 'ranking';
       confirmReset = false;
@@ -512,9 +788,11 @@ app.addEventListener('click', (ev) => {
       if (m) { m.started = true; m.deadline = Date.now() + TURN_SECONDS * 1000; render(); }
       return;
     case 'next':
+      if (m?.online) return sendNet({ t: 'next' });
       if (m) startMatch(m.playerIds, m.matchNo + 1, nextOrder(m.state));
       return;
     case 'exit':
+      if (m?.online) return leaveNet();
       closeFx();
       match = null;
       return render();
@@ -555,5 +833,13 @@ app.addEventListener('input', (ev) => {
   try { localStorage.setItem(NAME_KEY, playerName); } catch { /* ignora */ }
 });
 
+try {
+  const fonts = document.createElement('link');
+  fonts.rel = 'stylesheet';
+  fonts.href = 'https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Nunito:wght@600;700;800&family=Roboto+Slab:wght@800&display=swap';
+  document.head.appendChild(fonts);
+} catch { /* sem fontes extras */ }
+
 clock = window.setInterval(tick, 250);
 render();
+if (netAvailable() && net.token) connectNet(true); // recarregou a página no meio da partida? volta para o seu lugar

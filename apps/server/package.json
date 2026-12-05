@@ -1,0 +1,15 @@
+{
+  "name": "@presidente/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mesa do Presidente na rede local (roteador): HTTP + WebSocket",
+  "main": "src/server.ts",
+  "dependencies": {
+    "@presidente/bots": "*",
+    "@presidente/engine": "*",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.12"
+  }
+}

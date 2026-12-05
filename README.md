@@ -13,6 +13,8 @@ packages/
   engine/   # motor de regras (TypeScript puro, sem tela nem rede)
   bots/     # bots fácil / médio / difícil
 apps/web/   # versão para navegador (um único HTML, sem instalar nada)
+apps/server/ # mesa em rede local (HTTP + WebSocket, 20 s por jogada no servidor)
+release/    # presidente-server.cjs: arquivo único pronto para rodar no Android (Termux)
 scripts/
   simulate.ts   # simula partidas só com bots (duração e equilíbrio)
 docs/
@@ -31,6 +33,10 @@ npm test            # testes do motor e dos bots
 npm run typecheck   # checagem de tipos
 npm run simulate    # partidas simuladas com 7 a 12 bots
 ```
+
+## Jogar em rede só com o roteador
+
+Um celular Android liga a mesa e os outros entram pelo navegador, sem internet. Passo a passo em [`docs/MESA_NO_CELULAR.md`](docs/MESA_NO_CELULAR.md).
 
 ## Jogar no navegador (sem instalar nada)
 

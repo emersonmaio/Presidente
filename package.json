@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "simulate": "tsx scripts/simulate.ts",
     "mobile": "npm run start -w @presidente/mobile",
-    "build:web": "node scripts/build-web.mjs"
+    "build:web": "node scripts/build-web.mjs",
+    "build:server": "node scripts/build-server.mjs",
+    "server": "tsx apps/server/src/main.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

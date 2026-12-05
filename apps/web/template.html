@@ -1,8 +1,5 @@
 <title>Presidente</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Nunito:wght@600;700;800&family=Roboto+Slab:wght@800&display=swap">
 <style>
   /* Mesa de feltro verde, cartas claras, dourado para ação e destaque. Visual único (escuro), por escolha. */
   :root {
@@ -164,6 +161,16 @@
   .empty { color: var(--muted); font-size: 13px; margin: 10px 0; }
   .btn.danger { margin-top: 18px; width: 100%; background: #5b1f22; }
   .modal h3 + .rk.head, .modal .rk { padding: 5px 4px; font-size: 14px; }
+
+  /* jogo em rede */
+  .go.alt { background: var(--panel); color: var(--text); margin-top: 12px; }
+  .note.warn { color: #ffb4a8; }
+  .lobby { overflow-y: auto; justify-content: flex-start; padding-top: max(20px, env(safe-area-inset-top, 0px)); }
+  .plist { list-style: none; margin: 0 0 4px; padding: 0; width: 100%; max-width: 320px; }
+  .plist li { background: var(--panel); border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; font-weight: 800; text-align: left; }
+  .plist li.me { outline: 2px solid var(--gold); }
+  .plist small { color: var(--muted); font-weight: 700; }
+  .levels button[data-netlevel][aria-pressed="true"] { background: var(--gold); color: var(--ink); }
 
   @media (prefers-reduced-motion: reduce) {
     .fill { transition: none; }
